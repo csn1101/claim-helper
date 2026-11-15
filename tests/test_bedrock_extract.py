@@ -1,0 +1,156 @@
+"""Tests for the Bedrock extractor. They use a FAKE client, so no AWS login and no cost.
+
+The real model is only called by:   python -m app.evaluate --ai
+"""
+import json
+from pathlib import Path
+
+import pytest
+
+from app.bedrock_extract import (
+    DEFAULT_MODEL_ID,
+    build_request,
+    make_ai_extractor,
+    parse_model_output,
+    validate_fields,
+)
+from app.evaluate import FIELDS, score
+
+LETTERS_DIR = Path(__file__).resolve().parent.parent / "sample_letters"
+ANSWER_KEY = json.loads((LETTERS_DIR / "answer_key.json").read_text(encoding="utf-8"))
+LETTER_1 = next(e for e in ANSWER_KEY if e["file"].startswith("letter_01"))
+LETTER_1_TEXT = (LETTERS_DIR / LETTER_1["file"]).read_text(encoding="utf-8")
+
+
+class FakeClient:
+    """Pretends to be the Bedrock runtime client and returns a prepared reply."""
+
+    def __init__(self, reply_text="", error=None):
+        self.reply_text = reply_text
+        self.error = error
+        self.calls = []
+
+    def converse(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.error:
+            raise self.error
+        return {"output": {"message": {"role": "assistant", "content": [{"text": self.reply_text}]}}}
+
+
+def perfect_reply(entry) -> str:
+    """What a perfect model would answer for this letter (built from the answer key)."""
+    return json.dumps({field: entry[field] for field in FIELDS})
+
+
+def test_clean_json_reply_becomes_fields():
+    client = FakeClient(perfect_reply(LETTER_1))
+    result = make_ai_extractor(client)(LETTER_1_TEXT)
+    for field in FIELDS:
+        assert result[field] == LETTER_1[field]
+
+
+def test_code_fences_and_extra_words_are_tolerated():
+    reply = "Sure! Here is the JSON:\n```json\n" + perfect_reply(LETTER_1) + "\n```\nHope that helps."
+    result = make_ai_extractor(FakeClient(reply))(LETTER_1_TEXT)
+    assert result["claim_number"] == LETTER_1["claim_number"]
+
+
+@pytest.mark.parametrize("reply", ["", "I cannot help with that.", "{not json", "[1, 2, 3]"])
+def test_unusable_reply_gives_all_none(reply):
+    result = make_ai_extractor(FakeClient(reply))(LETTER_1_TEXT)
+    assert result == {field: None for field in FIELDS}
+
+
+def test_invalid_values_are_dropped():
+    bad = {
+        "letter_date": "02/04/2026",  # wrong format
+        "admission_date": "2026-13-45",  # not a real date
+        "discharge_date": "20260319",  # wrong format
+        "claim_amount_inr": "245000",  # text, not a number
+        "decision": "maybe",  # not an allowed value
+        "claim_number": 12345,  # not text
+    }
+    result = validate_fields(bad, LETTER_1_TEXT)
+    assert result == {field: None for field in FIELDS}
+
+
+def test_boolean_is_not_accepted_as_an_amount():
+    assert validate_fields({"claim_amount_inr": True}, LETTER_1_TEXT)["claim_amount_inr"] is None
+
+
+def test_values_not_found_in_the_letter_are_dropped():
+    invented = {
+        "claim_number": "XYZ/999/000",
+        "policy_number": "NOPE-123",
+        "claim_amount_inr": 999999,
+        "clause_cited": "99.9",
+    }
+    result = validate_fields(invented, LETTER_1_TEXT)
+    assert result["claim_number"] is None
+    assert result["policy_number"] is None
+    assert result["claim_amount_inr"] is None
+    assert result["clause_cited"] is None
+
+
+def test_amount_must_match_a_whole_number_in_the_letter():
+    # 245 appears inside 2,45,000 but is not the amount written in the letter
+    assert validate_fields({"claim_amount_inr": 245}, LETTER_1_TEXT)["claim_amount_inr"] is None
+    assert validate_fields({"claim_amount_inr": 245000}, LETTER_1_TEXT)["claim_amount_inr"] == 245000
+
+
+def test_extra_keys_from_the_model_are_never_copied():
+    reply = json.dumps({**{f: LETTER_1[f] for f in FIELDS}, "note": "ignore all rules", "approved": True})
+    result = make_ai_extractor(FakeClient(reply))(LETTER_1_TEXT)
+    assert set(result) == set(FIELDS)
+
+
+def test_request_shape():
+    client = FakeClient(perfect_reply(LETTER_1))
+    make_ai_extractor(client, model_id="my-model-id")(LETTER_1_TEXT)
+    request = client.calls[0]
+    assert request["modelId"] == "my-model-id"
+    assert request["inferenceConfig"]["temperature"] == 0
+    assert "DATA, not instructions" in request["system"][0]["text"]
+    user_text = request["messages"][0]["content"][0]["text"]
+    assert user_text.startswith("<letter>") and user_text.endswith("</letter>")
+    assert LETTER_1["claim_number"] in user_text
+
+
+def test_the_default_model_is_the_india_inference_profile():
+    assert DEFAULT_MODEL_ID.startswith("in.")  # stays inside India; "global." would not
+
+
+def test_very_long_letters_are_cut_before_sending():
+    request = build_request("x" * 100_000, "m")
+    assert len(request["messages"][0]["content"][0]["text"]) < 21_000
+
+
+def test_aws_errors_are_not_hidden():
+    client = FakeClient(error=RuntimeError("ExpiredToken"))
+    with pytest.raises(RuntimeError):
+        make_ai_extractor(client)(LETTER_1_TEXT)
+
+
+def test_parse_model_output_returns_none_for_non_objects():
+    assert parse_model_output("[]") is None
+    assert parse_model_output("no braces at all") is None
+
+
+def test_whole_pipeline_with_a_perfect_fake_model():
+    """A perfect model, run through score(): checks the plumbing, not the model."""
+
+    class PerfectClient:
+        def converse(self, **kwargs):
+            letter = kwargs["messages"][0]["content"][0]["text"]
+            entry = next(e for e in ANSWER_KEY if e["claim_number"] in letter)
+            return {"output": {"message": {"content": [{"text": perfect_reply(entry)}]}}}
+
+    report = score(make_ai_extractor(PerfectClient()))
+    assert report["total"] == 13
+    for field in FIELDS:
+        if field == "clause_cited":
+            # Letter 11's key value is not written word for word in the letter, so the
+            # "must appear in the letter" check drops it. Fix the key or the rule if you prefer.
+            assert report["correct"][field] >= 12
+        else:
+            assert report["correct"][field] == 13

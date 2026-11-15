@@ -1,11 +1,15 @@
 """Score an extractor against the sample letters and the answer key.
 
-Run from the project root:   python -m app.evaluate
+Run from the project root:
+    python -m app.evaluate                       the rule-based extractor
+    python -m app.evaluate --ai                  the Bedrock AI extractor (calls Amazon Bedrock)
+    python -m app.evaluate --ai --model <id>     the AI extractor with a different model
 
 `score` takes the extractor as a parameter, so a different extractor
 (for example one that calls an AI model) can be scored in exactly the same way.
 """
 import json
+import sys
 from pathlib import Path
 from typing import Callable
 
@@ -63,5 +67,19 @@ def print_report(report: dict) -> None:
         print("\nNo mistakes.")
 
 
+def main(args: list[str] | None = None) -> None:
+    args = sys.argv[1:] if args is None else args
+    if "--ai" in args:
+        from app.bedrock_extract import DEFAULT_MODEL_ID, make_ai_extractor  # imported here: needs boto3
+
+        model_id = args[args.index("--model") + 1] if "--model" in args else DEFAULT_MODEL_ID
+        print(f"Scoring the Bedrock AI extractor ({model_id}). One Bedrock call per letter...")
+        report = score(make_ai_extractor(model_id=model_id))
+    else:
+        print("Scoring the rule-based extractor...")
+        report = score()
+    print_report(report)
+
+
 if __name__ == "__main__":
-    print_report(score())
+    main()
