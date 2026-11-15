@@ -54,6 +54,33 @@ _NUMERIC_DATE = re.compile(r"\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\b")
 _TEXT_DATE = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)?[ \-]([A-Za-z]{3,9})\.?,?[ \-](\d{4})\b")
 
 
+# ---------- hospital stay dates, decision, clause ----------
+
+# One date in any of the supported styles (used inside bigger patterns).
+_DATE = (
+    r"(?:\d{1,2}[/.\-]\d{1,2}[/.\-]\d{4}"
+    r"|\d{1,2}(?:st|nd|rd|th)?[ \-][A-Za-z]{3,9}\.?,?[ \-]\d{4})"
+)
+# "admitted on 05/05/2026", "admission 11.04.2026"  and  "discharged on ...", "discharge ..."
+_ADMITTED = rf"(?i)admi(?:tted|ssion)(?: on)?[ \t]*:?[ \t]*({_DATE})"
+_DISCHARGED = rf"(?i)discharg(?:ed|e)(?: on)?[ \t]*:?[ \t]*({_DATE})"
+# "from 14/03/2026 to 19/03/2026", "(20 June 2026 to 27 June 2026", "between 12/08/2026 and 14/08/2026"
+_STAY_RANGE = rf"(?i)(?:from|between|\()\s*({_DATE})\s+(?:to|and)\s+({_DATE})"
+
+# The decision is guessed from key words. Checked in this order; the first group that matches wins.
+_DECISION_RULES = [
+    ("closed_pending_documents", r"(?i)claim (?:is being )?closed"),
+    ("partially_settled", r"(?i)partial settlement|settlement advice|sub-limit applied|has been settled|have settled"),
+    (
+        "rejected",
+        r"(?i)repudiat|rejected|declined|not payable|not admissible|unable to admit|cannot be considered",
+    ),
+]
+
+# "Clause 4.1(b)", "Condition 8.1"
+_CLAUSE = r"(?:Clause|Condition)\s+(\d+(?:\.\d+)*(?:\([a-z]\))?)"
+
+
 def _first_match(patterns: list[str], text: str) -> str | None:
     """Return the first captured group found by any of the patterns, else None."""
     for pattern in patterns:
@@ -116,11 +143,41 @@ def _claim_amount(text: str) -> int | None:
     return parse_inr_amount(captured) if captured else None
 
 
+def _stay_dates(text: str) -> tuple[str | None, str | None]:
+    """Find (admission_date, discharge_date): labelled dates first, then a 'from ... to ...' range."""
+    admitted = re.search(_ADMITTED, text)
+    discharged = re.search(_DISCHARGED, text)
+    if admitted and discharged:
+        return parse_date(admitted.group(1)), parse_date(discharged.group(1))
+    stay = re.search(_STAY_RANGE, text)
+    if stay:
+        return parse_date(stay.group(1)), parse_date(stay.group(2))
+    return None, None
+
+
+def _decision(text: str) -> str | None:
+    for decision, pattern in _DECISION_RULES:
+        if re.search(pattern, text):
+            return decision
+    return None
+
+
+def _clause_cited(text: str) -> str | None:
+    """The FIRST clause mentioned. Simple, and wrong when a letter mentions a general clause first."""
+    match = re.search(_CLAUSE, text)
+    return match.group(1) if match else None
+
+
 def extract_fields(text: str) -> dict:
     """Extract the fields we can find with simple rules from the letter text."""
+    admission_date, discharge_date = _stay_dates(text)
     return {
         "claim_number": _first_match(_CLAIM_PATTERNS, text),
         "policy_number": _first_match(_POLICY_PATTERNS, text),
         "letter_date": _letter_date(text),
         "claim_amount_inr": _claim_amount(text),
+        "admission_date": admission_date,
+        "discharge_date": discharge_date,
+        "decision": _decision(text),
+        "clause_cited": _clause_cited(text),
     }

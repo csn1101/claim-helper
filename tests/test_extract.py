@@ -77,6 +77,13 @@ def test_claim_amount(entry):
     assert result["claim_amount_inr"] == entry["claim_amount_inr"]
 
 
+@pytest.mark.parametrize("entry", ANSWER_KEY, ids=LETTER_IDS)
+def test_admission_and_discharge_dates(entry):
+    result = extract_fields(read_letter(entry))
+    assert result["admission_date"] == entry["admission_date"]
+    assert result["discharge_date"] == entry["discharge_date"]
+
+
 def test_first_amount_in_the_letter_is_not_always_the_claim_amount():
     """Letter 5 starts with the sum insured (Rs. 5,00,000) long before the claim amount."""
     entry = next(e for e in ANSWER_KEY if e["file"].startswith("letter_05"))
