@@ -1,0 +1,18 @@
+From: claims-desk@sunrisecare.example
+To: Mr. Dinesh Bhatt
+Subject: Your claim - decision
+
+Dear Mr. Bhatt,
+
+Thank you for your patience. We have completed our review of the claim you submitted for Mrs. Kavita Bhatt's treatment at Sunshine Hospital, Surat, between March 2, 2026 and March 4, 2026.
+
+Our reference for this matter is Claim ID SCG-26-HC-55102 (policy certificate SCG-HI-4400731).
+
+You have claimed Rs. 1,20,000 (Rupees One Lakh Twenty Thousand only). After reading the discharge summary, we find that the procedure performed was a dental implant, which falls under Exclusion 3(a) of your policy (Dental treatment). We are therefore unable to offer any payment against this claim.
+
+Warm regards,
+Claims Desk
+Sunrise Care General Insurance Ltd.
+March 12, 2026
+
+[Synthetic sample for software testing. All names, numbers and details are fictional.]

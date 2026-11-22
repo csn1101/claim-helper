@@ -1,0 +1,28 @@
+ARAVALI ASSURANCE CO. LTD.
+Claims Settlement Cell, MG Road, Bengaluru 560001
+
+Letter issued on: 09-Oct-2026
+Our claim reference: AAC/2026/HOSP/131744
+Policy: AAC-FH-6623018
+
+Dear Ms. Anjali Kapoor,
+
+The hospitalisation of Mrs. Sneha Kapoor at Northside Hospital, Bengaluru during 03-Oct-2026 to 07-Oct-2026 has been processed. Part of the amount is payable, as shown below.
+
+Category                  Hospital charges   Admitted        Not admitted
+Room and nursing          Rs. 40,000         Rs. 40,000      Rs. 0
+Surgery and OT            Rs. 1,10,000       Rs. 1,10,000    Rs. 0
+Medicines and implants    Rs. 62,000         Rs. 50,000      Rs. 12,000
+Consumables and admin     Rs. 8,000          Rs. 0           Rs. 8,000
+--------------------------------------------------------------------------
+Total                     Rs. 2,20,000       Rs. 2,00,000    Rs. 20,000
+
+The amount not admitted relates to implant charges above the package rate and to consumables, as per Schedule of Benefits, Item 7.
+
+The admitted amount of Rs. 2,00,000 will be paid to you within 7 working days.
+
+Regards,
+Claims Settlement Cell
+Aravali Assurance Co. Ltd.
+
+[Synthetic sample for software testing. All names, numbers and details are fictional.]

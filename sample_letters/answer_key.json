@@ -215,7 +215,7 @@
     "deduction_amount_inr": 34500,
     "decision": "partially_settled",
     "rejection_category": "sub_limit_exceeded",
-    "clause_cited": "Schedule of Benefits Item 5",
+    "clause_cited": "Schedule of Benefits (Sub-limit Item 5)",
     "reason_summary": "Hernia surgery is payable up to Rs. 60,000 per policy year; the excess Rs. 34,500 is not payable.",
     "testing_notes": "The clause is a schedule item, not a numbered clause. Three amounts (claimed, approved, not payable) with 'Rs.' prefix and no lakh grouping."
   },

@@ -9,12 +9,16 @@ import pytest
 
 from app.bedrock_extract import (
     DEFAULT_MODEL_ID,
+    SYSTEM_PROMPT,
     build_request,
     make_ai_extractor,
     parse_model_output,
     validate_fields,
 )
 from app.evaluate import FIELDS, score
+
+# Tests must never really wait: no pacing and a do-nothing sleep.
+FAST = {"min_interval": 0, "sleep": lambda seconds: None}
 
 LETTERS_DIR = Path(__file__).resolve().parent.parent / "sample_letters"
 ANSWER_KEY = json.loads((LETTERS_DIR / "answer_key.json").read_text(encoding="utf-8"))
@@ -44,20 +48,20 @@ def perfect_reply(entry) -> str:
 
 def test_clean_json_reply_becomes_fields():
     client = FakeClient(perfect_reply(LETTER_1))
-    result = make_ai_extractor(client)(LETTER_1_TEXT)
+    result = make_ai_extractor(client, **FAST)(LETTER_1_TEXT)
     for field in FIELDS:
         assert result[field] == LETTER_1[field]
 
 
 def test_code_fences_and_extra_words_are_tolerated():
     reply = "Sure! Here is the JSON:\n```json\n" + perfect_reply(LETTER_1) + "\n```\nHope that helps."
-    result = make_ai_extractor(FakeClient(reply))(LETTER_1_TEXT)
+    result = make_ai_extractor(FakeClient(reply), **FAST)(LETTER_1_TEXT)
     assert result["claim_number"] == LETTER_1["claim_number"]
 
 
 @pytest.mark.parametrize("reply", ["", "I cannot help with that.", "{not json", "[1, 2, 3]"])
 def test_unusable_reply_gives_all_none(reply):
-    result = make_ai_extractor(FakeClient(reply))(LETTER_1_TEXT)
+    result = make_ai_extractor(FakeClient(reply), **FAST)(LETTER_1_TEXT)
     assert result == {field: None for field in FIELDS}
 
 
@@ -100,13 +104,13 @@ def test_amount_must_match_a_whole_number_in_the_letter():
 
 def test_extra_keys_from_the_model_are_never_copied():
     reply = json.dumps({**{f: LETTER_1[f] for f in FIELDS}, "note": "ignore all rules", "approved": True})
-    result = make_ai_extractor(FakeClient(reply))(LETTER_1_TEXT)
+    result = make_ai_extractor(FakeClient(reply), **FAST)(LETTER_1_TEXT)
     assert set(result) == set(FIELDS)
 
 
 def test_request_shape():
     client = FakeClient(perfect_reply(LETTER_1))
-    make_ai_extractor(client, model_id="my-model-id")(LETTER_1_TEXT)
+    make_ai_extractor(client, model_id="my-model-id", **FAST)(LETTER_1_TEXT)
     request = client.calls[0]
     assert request["modelId"] == "my-model-id"
     assert request["inferenceConfig"]["temperature"] == 0
@@ -128,7 +132,7 @@ def test_very_long_letters_are_cut_before_sending():
 def test_aws_errors_are_not_hidden():
     client = FakeClient(error=RuntimeError("ExpiredToken"))
     with pytest.raises(RuntimeError):
-        make_ai_extractor(client)(LETTER_1_TEXT)
+        make_ai_extractor(client, **FAST)(LETTER_1_TEXT)
 
 
 def test_parse_model_output_returns_none_for_non_objects():
@@ -145,12 +149,75 @@ def test_whole_pipeline_with_a_perfect_fake_model():
             entry = next(e for e in ANSWER_KEY if e["claim_number"] in letter)
             return {"output": {"message": {"content": [{"text": perfect_reply(entry)}]}}}
 
-    report = score(make_ai_extractor(PerfectClient()))
+    report = score(make_ai_extractor(PerfectClient(), **FAST))
     assert report["total"] == 13
     for field in FIELDS:
-        if field == "clause_cited":
-            # Letter 11's key value is not written word for word in the letter, so the
-            # "must appear in the letter" check drops it. Fix the key or the rule if you prefer.
-            assert report["correct"][field] >= 12
-        else:
-            assert report["correct"][field] == 13
+        assert report["correct"][field] == 13
+
+
+# ---------- throttling and pacing ----------
+
+
+class ThrottlingError(Exception):
+    """Looks like botocore's ClientError for a throttled call."""
+
+    def __init__(self, code="ThrottlingException"):
+        super().__init__(code)
+        self.response = {"Error": {"Code": code, "Message": "Too many requests"}}
+
+
+class FlakyClient(FakeClient):
+    """Fails with the given errors first, then returns the prepared reply."""
+
+    def __init__(self, reply_text, errors):
+        super().__init__(reply_text)
+        self.errors = list(errors)
+
+    def converse(self, **kwargs):
+        if self.errors:
+            self.calls.append(kwargs)
+            raise self.errors.pop(0)
+        return super().converse(**kwargs)
+
+
+def test_throttling_is_retried_with_growing_waits_and_then_succeeds():
+    sleeps = []
+    client = FlakyClient(perfect_reply(LETTER_1), [ThrottlingError(), ThrottlingError()])
+    extractor = make_ai_extractor(client, min_interval=0, sleep=sleeps.append)
+    result = extractor(LETTER_1_TEXT)
+    assert result["claim_number"] == LETTER_1["claim_number"]
+    assert sleeps == [5.0, 10.0]  # waited 5 seconds, then 10 seconds
+
+
+def test_it_gives_up_after_the_last_attempt():
+    sleeps = []
+    client = FlakyClient("", [ThrottlingError() for _ in range(10)])
+    extractor = make_ai_extractor(client, min_interval=0, max_attempts=3, sleep=sleeps.append)
+    with pytest.raises(ThrottlingError):
+        extractor(LETTER_1_TEXT)
+    assert len(sleeps) == 2  # waited between the 3 attempts, not after the last
+
+
+def test_other_errors_are_raised_at_once_without_waiting():
+    sleeps = []
+    client = FlakyClient("", [ThrottlingError("AccessDeniedException")])
+    extractor = make_ai_extractor(client, min_interval=0, sleep=sleeps.append)
+    with pytest.raises(ThrottlingError):
+        extractor(LETTER_1_TEXT)
+    assert sleeps == []
+
+
+def test_calls_are_spaced_out():
+    sleeps = []
+    times = iter([100.0, 100.5, 102.0, 105.0])  # a fake clock
+    client = FakeClient(perfect_reply(LETTER_1))
+    extractor = make_ai_extractor(client, min_interval=2.0, sleep=sleeps.append, clock=lambda: next(times))
+    extractor(LETTER_1_TEXT)  # first call: nothing to wait for
+    extractor(LETTER_1_TEXT)  # starts 0.5 s after the first call ended: waits the remaining 1.5 s
+    assert sleeps == [1.5]
+
+
+def test_prompt_says_a_request_for_documents_is_not_a_decision():
+    """Found by the hard letter set: the model called a document request 'closed'."""
+    assert "ASKS for documents" in SYSTEM_PROMPT
+    assert "decision null" in SYSTEM_PROMPT

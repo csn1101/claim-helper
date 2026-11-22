@@ -4,6 +4,7 @@ Run from the project root:
     python -m app.evaluate                       the rule-based extractor
     python -m app.evaluate --ai                  the Bedrock AI extractor (calls Amazon Bedrock)
     python -m app.evaluate --ai --model <id>     the AI extractor with a different model
+    python -m app.evaluate --letters <folder>    score a different set of letters, for example sample_letters_hard
 
 `score` takes the extractor as a parameter, so a different extractor
 (for example one that calls an AI model) can be scored in exactly the same way.
@@ -33,13 +34,19 @@ def load_answer_key(letters_dir: Path = LETTERS_DIR) -> list[dict]:
     return json.loads((letters_dir / "answer_key.json").read_text(encoding="utf-8"))
 
 
-def score(extractor: Callable[[str], dict] = extract_fields, letters_dir: Path = LETTERS_DIR) -> dict:
+def score(
+    extractor: Callable[[str], dict] = extract_fields,
+    letters_dir: Path = LETTERS_DIR,
+    verbose: bool = False,
+) -> dict:
     """Run the extractor on every letter and count the correct fields."""
     answer_key = load_answer_key(letters_dir)
     correct = {field: 0 for field in FIELDS}
     misses = []  # (file, field, expected, got)
 
-    for entry in answer_key:
+    for number, entry in enumerate(answer_key, start=1):
+        if verbose:
+            print(f"  [{number}/{len(answer_key)}] {entry['file']}", flush=True)
         text = (letters_dir / entry["file"]).read_text(encoding="utf-8")
         result = extractor(text)
         for field in FIELDS:
@@ -69,15 +76,17 @@ def print_report(report: dict) -> None:
 
 def main(args: list[str] | None = None) -> None:
     args = sys.argv[1:] if args is None else args
+    letters_dir = Path(args[args.index("--letters") + 1]) if "--letters" in args else LETTERS_DIR
+    print(f"Letters: {letters_dir}")
     if "--ai" in args:
         from app.bedrock_extract import DEFAULT_MODEL_ID, make_ai_extractor  # imported here: needs boto3
 
         model_id = args[args.index("--model") + 1] if "--model" in args else DEFAULT_MODEL_ID
         print(f"Scoring the Bedrock AI extractor ({model_id}). One Bedrock call per letter...")
-        report = score(make_ai_extractor(model_id=model_id))
+        report = score(make_ai_extractor(model_id=model_id), letters_dir, verbose=True)
     else:
         print("Scoring the rule-based extractor...")
-        report = score()
+        report = score(letters_dir=letters_dir)
     print_report(report)
 
 

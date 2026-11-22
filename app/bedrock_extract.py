@@ -8,7 +8,9 @@ The extractor has the same shape as the rule-based one (letter text in, dict of
 fields out), so the same scoreboard can score both:  python -m app.evaluate --ai
 """
 import json
+import logging
 import re
+import time
 from datetime import date
 from typing import Callable
 
@@ -22,6 +24,12 @@ REGION = "ap-south-1"
 DEFAULT_MODEL_ID = "in.anthropic.claude-haiku-4-5-20251001-v1:0"
 
 MAX_LETTER_CHARS = 20_000  # keeps one request small, and the cost predictable
+
+# New AWS accounts often start with low Bedrock request limits, so we pace the calls
+# and wait longer than boto3's quick built-in retries when Bedrock says "slow down".
+THROTTLE_CODES = {"ThrottlingException", "TooManyRequestsException"}
+
+log = logging.getLogger(__name__)
 
 DECISIONS = {"rejected", "partially_settled", "closed_pending_documents"}
 
@@ -38,7 +46,8 @@ Return ONE JSON object and nothing else (no explanation, no markdown) with exact
   amount, not a deduction), as a whole number of rupees, or null
 - admission_date: hospital admission date as YYYY-MM-DD, or null
 - discharge_date: hospital discharge date as YYYY-MM-DD, or null
-- decision: one of "rejected", "partially_settled", "closed_pending_documents", or null
+- decision: one of "rejected", "partially_settled", "closed_pending_documents", or null if the
+  letter states no decision (for example it only asks for documents or information)
 - clause_cited: the clause, condition or schedule item the insurer relies on for its decision,
   copied exactly as written (for example "4.1(b)"). If several are cited, give the most specific
   one for the decision. null if the letter cites none.
@@ -47,8 +56,9 @@ Rules:
 - Dates in the letter are written day first (DD/MM/YYYY).
 - Indian number grouping uses commas: 2,45,000 means 245000.
 - If a value is not stated in the letter, use null. Never guess or invent a value.
-- "closed_pending_documents" means the claim was closed because documents were missing,
-  not decided on its merits."""
+- "closed_pending_documents" means the letter says the claim HAS BEEN closed because documents
+  were missing, not decided on its merits. A letter that only ASKS for documents, with no decision
+  or closure stated, has decision null."""
 
 
 def _default_client():
@@ -59,7 +69,7 @@ def _default_client():
     return boto3.client(
         "bedrock-runtime",
         region_name=REGION,
-        config=Config(retries={"max_attempts": 3, "mode": "standard"}, read_timeout=60),
+        config=Config(retries={"max_attempts": 2, "mode": "standard"}, read_timeout=60),
     )
 
 
@@ -130,15 +140,65 @@ def validate_fields(data: dict | None, letter_text: str) -> dict:
     return result
 
 
-def make_ai_extractor(client=None, model_id: str = DEFAULT_MODEL_ID) -> Callable[[str], dict]:
-    """Build an extractor function that can be passed to app.evaluate.score()."""
+def _is_throttling(error: Exception) -> bool:
+    """True if this is AWS saying 'too many requests' (works for botocore's ClientError)."""
+    code = getattr(error, "response", {}).get("Error", {}).get("Code", "")
+    return code in THROTTLE_CODES
+
+
+def _converse_with_backoff(client, request: dict, max_attempts: int, base_delay: float, sleep) -> dict:
+    """Call Bedrock. If it is throttling us, wait (5s, 10s, 20s, ... up to 60s) and try again.
+
+    Any other error is raised immediately, so a real problem is never hidden behind retries.
+    """
+    for attempt in range(1, max_attempts + 1):
+        try:
+            return client.converse(**request)
+        except Exception as error:
+            if not _is_throttling(error) or attempt == max_attempts:
+                raise
+            delay = min(base_delay * 2 ** (attempt - 1), 60)
+            log.warning(
+                "Bedrock is throttling (attempt %s of %s). Waiting %.0f seconds...",
+                attempt,
+                max_attempts,
+                delay,
+            )
+            sleep(delay)
+
+
+def make_ai_extractor(
+    client=None,
+    model_id: str = DEFAULT_MODEL_ID,
+    min_interval: float = 2.0,
+    max_attempts: int = 6,
+    base_delay: float = 5.0,
+    sleep=time.sleep,
+    clock=time.monotonic,
+) -> Callable[[str], dict]:
+    """Build an extractor function that can be passed to app.evaluate.score().
+
+    min_interval: the least number of seconds between two Bedrock calls (a gentle pace).
+    max_attempts / base_delay: how patiently to retry when Bedrock is throttling.
+    sleep / clock: only replaced in tests.
+    """
+    last_call = None
 
     def extractor(letter_text: str) -> dict:
-        nonlocal client
+        nonlocal client, last_call
         if client is None:
             client = _default_client()
-        # AWS errors (login expired, access denied, throttling) are NOT hidden: they should be loud.
-        response = client.converse(**build_request(letter_text, model_id))
+        if last_call is not None:
+            wait = min_interval - (clock() - last_call)
+            if wait > 0:
+                sleep(wait)
+        # Other AWS errors (login expired, access denied) are NOT hidden: they should be loud.
+        try:
+            response = _converse_with_backoff(
+                client, build_request(letter_text, model_id), max_attempts, base_delay, sleep
+            )
+        finally:
+            last_call = clock()
         blocks = response["output"]["message"]["content"]
         raw = "".join(block.get("text", "") for block in blocks)
         return validate_fields(parse_model_output(raw), letter_text)
