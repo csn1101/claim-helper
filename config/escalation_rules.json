@@ -1,0 +1,115 @@
+{
+  "_about": "Every deadline and limit used by app/deadlines.py comes from this file, with its source. Check each rule against the official text before trusting it, update 'last_checked' when you do, and never edit a number without updating its source. This is information, not legal advice.",
+  "rules": [
+    {
+      "id": "insurer_reply_window_months",
+      "title": "How long the insurer has to reply before the Ombudsman route opens",
+      "value": 1,
+      "unit": "months",
+      "applies_from": "the insurer received the written complaint (representation)",
+      "source": "Insurance Ombudsman Rules, 2017, Rule 14(3)(a)(ii)",
+      "url": "https://future.indiankanoon.org/doc/166585380/",
+      "also_seen_in": ["https://cioins.co.in/Faqs", "https://policyholder.gov.in/ombudsman"],
+      "confidence": "rule_text",
+      "last_checked": "2026-12-04",
+      "note": "The rule text says one month. Several websites say 30 days. The code uses one calendar month."
+    },
+    {
+      "id": "ombudsman_filing_window_years",
+      "title": "How long you have to file with the Insurance Ombudsman",
+      "value": 1,
+      "unit": "years",
+      "applies_from": "receipt of the insurer's order rejecting the complaint, or expiry of the one-month reply period if the insurer did not reply",
+      "source": "Insurance Ombudsman Rules, 2017, Rule 14(3)(b), and the Council for Insurance Ombudsmen FAQ",
+      "url": "https://future.indiankanoon.org/doc/56985163/",
+      "also_seen_in": ["https://cioins.co.in/Faqs"],
+      "confidence": "rule_text",
+      "last_checked": "2026-12-04",
+      "note": "A written complaint to the insurer must come first (Rule 14(3)(a)). The Rules also refer to condonation of delay, but do not rely on it."
+    },
+    {
+      "id": "ombudsman_amount_limit_inr",
+      "title": "Highest compensation an Insurance Ombudsman can award",
+      "value": 5000000,
+      "unit": "rupees",
+      "applies_from": "the compensation sought, including expenses",
+      "source": "Insurance Ombudsman (Amendment) Rules, 2023 (G.S.R. 828(E), 9 Nov 2023), raising the limit from Rs 30 lakh to Rs 50 lakh, as reported by several news sources",
+      "url": "https://businessworld.in/article/insurance-ombudsman-now-accepts-claim-complaints-upto-rs-50-lakh-500223",
+      "also_seen_in": [
+        "https://www.asiainsurancereview.com/News/View-NewsLetter-Article/id/86541/Type/eDaily/Conferences/Gallery",
+        "https://blog.ipleaders.in/insurance-ombudsman-complaint-procedure-and-awards/"
+      ],
+      "confidence": "secondary",
+      "last_checked": "2026-12-04",
+      "note": "The figure is from news reports and law blogs, not from the consolidated rules text. A draft Insurance Ombudsman (Amendment) Rules, 2025 exists and its final status was not checked. Verify on the Council for Insurance Ombudsmen website (cioins.co.in)."
+    },
+    {
+      "id": "insurer_resolution_days",
+      "title": "How quickly an insurer should resolve a complaint",
+      "value": 14,
+      "unit": "days",
+      "applies_from": "registration of the complaint with the insurer",
+      "source": "IRDAI Master Circular on Protection of Policyholders' Interests, 5 Sep 2024 (Chapter VI), as described by a law firm and by insurers' own grievance policies",
+      "url": "https://www.legal500.com/intelligence/india/insurance/beyond-complaint-resolution-the-evolution-of-the-insurance-grievance-redressal-framework",
+      "also_seen_in": [
+        "https://www.mondaq.com/india/insurance-laws-and-products/1536672/irdais-update-on-turnaround-times-for-insurance-companies",
+        "https://www.avivaindia.com/sites/default/files/Grievance-Redressal-policy-2025v1.pdf"
+      ],
+      "confidence": "secondary",
+      "last_checked": "2026-12-04",
+      "note": "The official circular was not read directly. The Ombudsman route does not depend on this period: it opens after one month (see insurer_reply_window_months)."
+    },
+    {
+      "id": "insurer_award_compliance_days",
+      "title": "Time the insurer has to comply with an Ombudsman's award",
+      "value": 30,
+      "unit": "days",
+      "applies_from": "receipt of the award",
+      "source": "Insurance Ombudsman Rules, 2017, Rule 17(6), as quoted in a Delhi High Court judgment and in Ombudsman awards",
+      "url": "https://delhihighcourt.nic.in/app/showFileJudgment/60903022025CW13352025_152131.pdf",
+      "also_seen_in": ["https://cioins.co.in/AwardsMonthwise/November2019/Death_Nov_2019.pdf"],
+      "confidence": "rule_text",
+      "last_checked": "2026-12-04",
+      "note": "Not used for deadlines in the first version. Kept here for the later 'after the award' step."
+    },
+    {
+      "id": "consumer_limitation_years",
+      "title": "Time limit for a complaint to a Consumer Commission",
+      "value": 2,
+      "unit": "years",
+      "applies_from": "the date the cause of action arose",
+      "source": "Consumer Protection Act, 2019, section 69(1), as quoted in a court judgment",
+      "url": "https://future.indiankanoon.org/doc/81898542/",
+      "also_seen_in": [],
+      "confidence": "rule_text",
+      "last_checked": "2026-12-04",
+      "note": "The code counts from the date of the insurer's decision letter, which is the cautious choice. Section 69(2) allows a late complaint in some cases, but do not rely on it."
+    },
+    {
+      "id": "consumer_forum_thresholds_inr",
+      "title": "Which Consumer Commission, by value of the service paid for",
+      "value": {"district_up_to": 5000000, "state_up_to": 20000000, "national_above": 20000000},
+      "unit": "rupees",
+      "applies_from": "the value of the goods or services paid as consideration (for insurance, the premium), not the amount claimed",
+      "source": "Consumer Protection (Jurisdiction of the District Commission, the State Commission and the National Commission) Rules, 2021",
+      "url": "https://taxguru.in/?p=800045",
+      "also_seen_in": ["https://www.business-standard.com/finance/personal-finance/don-t-let-non-disclosure-of-information-sink-your-family-s-death-claim-126112400848_1.html"],
+      "confidence": "rule_text",
+      "last_checked": "2026-12-04",
+      "note": "A Supreme Court judgment of 29 Apr 2025 dealt with the constitutionality of basing jurisdiction on the price paid. Its outcome was not checked. Ask a lawyer which forum applies."
+    },
+    {
+      "id": "one_forum_at_a_time",
+      "title": "The Ombudsman will not take a dispute that is already before a court or consumer commission",
+      "value": true,
+      "unit": "flag",
+      "applies_from": "the time of the Ombudsman complaint",
+      "source": "Described on insurance websites; the rule text (Rule 14) was not read for this point",
+      "url": "https://www.policybazaar.com/life-insurance/insurance-ombudsman-online-complaint/",
+      "also_seen_in": [],
+      "confidence": "secondary",
+      "last_checked": "2026-12-04",
+      "note": "Verify in Rule 14 of the Insurance Ombudsman Rules, 2017, before relying on it."
+    }
+  ]
+}
