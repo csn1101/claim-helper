@@ -19,3 +19,7 @@ __pycache__/
 private_data/
 
 /project_details.md
+
+build/
+event*.json
+out*.json
