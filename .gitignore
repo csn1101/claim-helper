@@ -23,3 +23,8 @@ private_data/
 build/
 event*.json
 out*.json
+event.json
+event-local.json
+response.json
+output.json
+tmp/
