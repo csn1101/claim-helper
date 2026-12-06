@@ -5,6 +5,7 @@ Run from the project root (calls Amazon Bedrock once per letter):
     python -m app.crosscheck                              the first letter set
     python -m app.crosscheck --letters sample_letters_hard
     python -m app.crosscheck --model <model-id>
+    python -m app.crosscheck --cache              reuse earlier AI replies (synthetic letters only)
 """
 import sys
 from pathlib import Path
@@ -90,7 +91,7 @@ def main(args: list[str] | None = None) -> None:
     model_id = args[args.index("--model") + 1] if "--model" in args else DEFAULT_MODEL_ID
     print(f"Letters: {letters_dir}")
     print(f"Cross-check with the Bedrock AI extractor ({model_id}). One Bedrock call per letter...")
-    print_report(crosscheck_report(make_ai_extractor(model_id=model_id), letters_dir, verbose=True))
+    print_report(crosscheck_report(make_ai_extractor(model_id=model_id, cache_dir=".ai_cache" if "--cache" in args else None), letters_dir, verbose=True))
 
 
 if __name__ == "__main__":

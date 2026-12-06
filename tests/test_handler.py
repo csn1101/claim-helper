@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from app.evaluate import FIELDS
+from app.bedrock_extract import DailyQuotaError
 from app.handler import MAX_LETTER_CHARS, handle_event
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -92,3 +93,14 @@ def test_a_successful_call_logs_only_metadata(caplog):
     assert entry["claim_number"] not in caplog.text
     assert entry["policy_number"] not in caplog.text
     assert "characters" in caplog.text
+
+
+def test_a_daily_limit_gets_its_own_clear_message():
+    text, entry = letter()
+
+    def over_the_limit(_text):
+        raise DailyQuotaError("limit")
+
+    response = handle_event({"text": text}, over_the_limit, today=TODAY)
+    assert response["ok"] is False
+    assert "daily limit" in response["error"]

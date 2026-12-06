@@ -7,11 +7,13 @@ field by field, and anything that is invalid or not found in the letter becomes 
 The extractor has the same shape as the rule-based one (letter text in, dict of
 fields out), so the same scoreboard can score both:  python -m app.evaluate --ai
 """
+import hashlib
 import json
 import logging
 import re
 import time
 from datetime import date
+from pathlib import Path
 from typing import Callable
 
 from app.evaluate import FIELDS
@@ -30,6 +32,10 @@ MAX_LETTER_CHARS = 20_000  # keeps one request small, and the cost predictable
 THROTTLE_CODES = {"ThrottlingException", "TooManyRequestsException"}
 
 log = logging.getLogger(__name__)
+
+
+class DailyQuotaError(RuntimeError):
+    """Bedrock's token limit PER DAY was reached. Waiting a few seconds can't help, so we stop at once."""
 
 DECISIONS = {"rejected", "partially_settled", "closed_pending_documents"}
 
@@ -146,16 +152,30 @@ def _is_throttling(error: Exception) -> bool:
     return code in THROTTLE_CODES
 
 
+def _is_daily_quota(error: Exception) -> bool:
+    """A throttling error whose message says the limit is per DAY (it resets once a day, not in seconds)."""
+    message = getattr(error, "response", {}).get("Error", {}).get("Message", "") or str(error)
+    return "per day" in message.lower()
+
+
 def _converse_with_backoff(client, request: dict, max_attempts: int, base_delay: float, sleep) -> dict:
     """Call Bedrock. If it is throttling us, wait (5s, 10s, 20s, ... up to 60s) and try again.
 
+    A DAILY limit is not retried: it raises DailyQuotaError straight away.
     Any other error is raised immediately, so a real problem is never hidden behind retries.
     """
     for attempt in range(1, max_attempts + 1):
         try:
             return client.converse(**request)
         except Exception as error:
-            if not _is_throttling(error) or attempt == max_attempts:
+            if not _is_throttling(error):
+                raise
+            if _is_daily_quota(error):
+                raise DailyQuotaError(
+                    "Bedrock's daily token limit for this account has been reached. It resets once a day. "
+                    "Look under Service Quotas (Amazon Bedrock, 'tokens per day') and request an increase."
+                ) from None
+            if attempt == max_attempts:
                 raise
             delay = min(base_delay * 2 ** (attempt - 1), 60)
             log.warning(
@@ -167,6 +187,12 @@ def _converse_with_backoff(client, request: dict, max_attempts: int, base_delay:
             sleep(delay)
 
 
+def _cache_file(cache_dir, model_id: str, letter_text: str) -> Path:
+    """One file per (model, prompt, letter). Changing the prompt or the model gives a new key."""
+    key = hashlib.sha256("\n".join([model_id, SYSTEM_PROMPT, letter_text]).encode("utf-8")).hexdigest()
+    return Path(cache_dir) / f"{key}.json"
+
+
 def make_ai_extractor(
     client=None,
     model_id: str = DEFAULT_MODEL_ID,
@@ -175,17 +201,26 @@ def make_ai_extractor(
     base_delay: float = 5.0,
     sleep=time.sleep,
     clock=time.monotonic,
+    cache_dir=None,
 ) -> Callable[[str], dict]:
     """Build an extractor function that can be passed to app.evaluate.score().
 
     min_interval: the least number of seconds between two Bedrock calls (a gentle pace).
     max_attempts / base_delay: how patiently to retry when Bedrock is throttling.
     sleep / clock: only replaced in tests.
+    cache_dir: if given, the model's replies are saved there and reused, so re-running an evaluation on the
+        same letters costs no tokens. For evaluation with SYNTHETIC letters only: the cache holds what the model
+        said about each letter, so never use it with real letters, and delete it afterwards.
     """
     last_call = None
 
     def extractor(letter_text: str) -> dict:
         nonlocal client, last_call
+        cache_file = _cache_file(cache_dir, model_id, letter_text) if cache_dir else None
+        if cache_file is not None and cache_file.exists():
+            raw = json.loads(cache_file.read_text(encoding="utf-8"))["reply"]
+            return validate_fields(parse_model_output(raw), letter_text)
+
         if client is None:
             client = _default_client()
         if last_call is not None:
@@ -201,6 +236,9 @@ def make_ai_extractor(
             last_call = clock()
         blocks = response["output"]["message"]["content"]
         raw = "".join(block.get("text", "") for block in blocks)
+        if cache_file is not None:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps({"reply": raw}), encoding="utf-8")
         return validate_fields(parse_model_output(raw), letter_text)
 
     return extractor

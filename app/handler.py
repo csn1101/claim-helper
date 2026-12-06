@@ -11,7 +11,7 @@ import logging
 import os
 from datetime import date, datetime, timedelta, timezone
 
-from app.bedrock_extract import DEFAULT_MODEL_ID, MAX_LETTER_CHARS, make_ai_extractor
+from app.bedrock_extract import DEFAULT_MODEL_ID, MAX_LETTER_CHARS, DailyQuotaError, make_ai_extractor
 from app.crosscheck import POLICIES
 from app.evaluate import FIELDS
 from app.pipeline import analyse_letter, to_jsonable
@@ -95,6 +95,9 @@ def handle_event(event, ai_extractor, today: date | None = None) -> dict:
     except ValueError as problem:  # the caller's mistake: say what is wrong
         log.info("Rejected request: %s", problem)
         return {"ok": False, "error": str(problem)}
+    except DailyQuotaError:
+        log.error("Analysis failed (DailyQuotaError)")
+        return {"ok": False, "error": "The service has reached its daily limit. Please try again tomorrow."}
     except Exception as problem:  # anything else: say nothing about the letter, log only the kind of error
         log.error("Analysis failed (%s)", type(problem).__name__)
         return {"ok": False, "error": "The analysis is temporarily unavailable. Please try again."}

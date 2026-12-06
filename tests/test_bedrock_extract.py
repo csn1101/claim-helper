@@ -9,6 +9,7 @@ import pytest
 
 from app.bedrock_extract import (
     DEFAULT_MODEL_ID,
+    DailyQuotaError,
     SYSTEM_PROMPT,
     build_request,
     make_ai_extractor,
@@ -161,9 +162,9 @@ def test_whole_pipeline_with_a_perfect_fake_model():
 class ThrottlingError(Exception):
     """Looks like botocore's ClientError for a throttled call."""
 
-    def __init__(self, code="ThrottlingException"):
+    def __init__(self, code="ThrottlingException", message="Too many requests"):
         super().__init__(code)
-        self.response = {"Error": {"Code": code, "Message": "Too many requests"}}
+        self.response = {"Error": {"Code": code, "Message": message}}
 
 
 class FlakyClient(FakeClient):
@@ -221,3 +222,21 @@ def test_prompt_says_a_request_for_documents_is_not_a_decision():
     """Found by the hard letter set: the model called a document request 'closed'."""
     assert "ASKS for documents" in SYSTEM_PROMPT
     assert "decision null" in SYSTEM_PROMPT
+
+
+def test_a_daily_limit_stops_at_once_without_waiting():
+    sleeps = []
+    quota = ThrottlingError(message="Too many tokens per day, please wait before trying again.")
+    client = FlakyClient("", [quota] * 10)
+    extractor = make_ai_extractor(client, min_interval=0, sleep=sleeps.append)
+    with pytest.raises(DailyQuotaError, match="daily token limit"):
+        extractor(LETTER_1_TEXT)
+    assert sleeps == []  # waiting seconds cannot fix a limit that resets once a day
+    assert len(client.calls) == 1  # and it did not keep trying
+
+
+def test_a_per_minute_limit_is_still_retried():
+    sleeps = []
+    client = FlakyClient(perfect_reply(LETTER_1), [ThrottlingError(message="Too many tokens per minute")])
+    make_ai_extractor(client, min_interval=0, sleep=sleeps.append)(LETTER_1_TEXT)
+    assert sleeps == [5.0]

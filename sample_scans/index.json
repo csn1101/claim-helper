@@ -1,0 +1,42 @@
+{
+  "scan_letter_01_pre_existing_clean.png": {
+    "letter": "sample_letters/letter_01_pre_existing.txt",
+    "quality": "clean"
+  },
+  "scan_letter_01_pre_existing_phone.jpg": {
+    "letter": "sample_letters/letter_01_pre_existing.txt",
+    "quality": "phone"
+  },
+  "scan_letter_01_pre_existing_poor.jpg": {
+    "letter": "sample_letters/letter_01_pre_existing.txt",
+    "quality": "poor"
+  },
+  "scan_letter_05_room_rent_deduction_clean.png": {
+    "letter": "sample_letters/letter_05_room_rent_deduction.txt",
+    "quality": "clean"
+  },
+  "scan_letter_05_room_rent_deduction_phone.jpg": {
+    "letter": "sample_letters/letter_05_room_rent_deduction.txt",
+    "quality": "phone"
+  },
+  "scan_letter_13_no_clause_cited_phone.jpg": {
+    "letter": "sample_letters/letter_13_no_clause_cited.txt",
+    "quality": "phone"
+  },
+  "scan_hard_02_scan_noise_phone.jpg": {
+    "letter": "sample_letters_hard/hard_02_scan_noise.txt",
+    "quality": "phone"
+  },
+  "scan_hard_09_date_of_issue_label_phone.jpg": {
+    "letter": "sample_letters_hard/hard_09_date_of_issue_label.txt",
+    "quality": "phone"
+  },
+  "scan_hard_04_hindi_clean.png": {
+    "letter": "sample_letters_hard/hard_04_hindi.txt",
+    "quality": "clean"
+  },
+  "scan_hard_04_hindi_phone.jpg": {
+    "letter": "sample_letters_hard/hard_04_hindi.txt",
+    "quality": "phone"
+  }
+}

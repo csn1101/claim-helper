@@ -4,6 +4,7 @@ Run from the project root:
     python -m app.evaluate                       the rule-based extractor
     python -m app.evaluate --ai                  the Bedrock AI extractor (calls Amazon Bedrock)
     python -m app.evaluate --ai --model <id>     the AI extractor with a different model
+    python -m app.evaluate --ai --cache          reuse earlier AI replies (synthetic letters only)
     python -m app.evaluate --letters <folder>    score a different set of letters, for example sample_letters_hard
 
 `score` takes the extractor as a parameter, so a different extractor
@@ -83,7 +84,7 @@ def main(args: list[str] | None = None) -> None:
 
         model_id = args[args.index("--model") + 1] if "--model" in args else DEFAULT_MODEL_ID
         print(f"Scoring the Bedrock AI extractor ({model_id}). One Bedrock call per letter...")
-        report = score(make_ai_extractor(model_id=model_id), letters_dir, verbose=True)
+        report = score(make_ai_extractor(model_id=model_id, cache_dir=".ai_cache" if "--cache" in args else None), letters_dir, verbose=True)
     else:
         print("Scoring the rule-based extractor...")
         report = score(letters_dir=letters_dir)
