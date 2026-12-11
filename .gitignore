@@ -28,3 +28,4 @@ event-local.json
 response.json
 output.json
 tmp/
+.ai_cache/
