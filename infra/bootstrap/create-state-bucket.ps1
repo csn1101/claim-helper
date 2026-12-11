@@ -4,18 +4,20 @@
 
 .DESCRIPTION
   Terraform needs this bucket to exist before it can run, so it cannot create it itself.
-  Run this once per AWS account (claim-dev, later claim-test and claim-prod).
+  Run this once per environment (dev, later test and prod), each in its own AWS account.
   Safe to re-run: it skips creation if the bucket already exists and re-applies the settings.
 
-  Bucket name pattern: <AccountName>-tfstate-<aws-account-id>
+  Bucket name pattern: <environment>-<app>-tfstate-s3-<aws-account-id>
+  for example: dev-claimhelper-tfstate-s3-123456789012
 
 .EXAMPLE
   aws sso login --profile claim-dev
-  .\create-state-bucket.ps1 -Profile claim-dev -AccountName claim-dev
+  .\create-state-bucket.ps1 -Profile claim-dev -Environment dev -App claimhelper
 #>
 param(
   [Parameter(Mandatory = $true)][string]$Profile,
-  [Parameter(Mandatory = $true)][string]$AccountName,
+  [ValidatePattern('^[a-z0-9]+$')][string]$Environment = "dev",
+  [ValidatePattern('^[a-z0-9]+$')][string]$App = "claimhelper",
   [string]$Region = "ap-south-1"
 )
 
@@ -25,7 +27,7 @@ if ($LASTEXITCODE -ne 0 -or -not $acct) {
   throw "Could not read your identity. Run: aws sso login --profile $Profile"
 }
 
-$bucket = "$AccountName-tfstate-$acct"
+$bucket = "$Environment-$App-tfstate-s3-$acct"
 Write-Host ""
 Write-Host "Profile : $Profile"
 Write-Host "Account : $acct"

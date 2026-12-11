@@ -9,23 +9,25 @@ variable "bedrock_profile_id" {
 }
 
 locals {
-  function_name = "claim-dev-analyse-letter"
+  function_name = "${local.prefix}-analyse-lambda"
   repo_root     = "${path.module}/../../.."
 
   # "in.anthropic.claude-haiku-4-5-..." -> "anthropic.claude-haiku-4-5-..."
   bedrock_model_id = trimprefix(var.bedrock_profile_id, "in.")
   account_id       = data.aws_caller_identity.current.account_id
 
-  # The code that goes into the function: the app package and the rules file. Tests and sample letters stay out.
+  # The code that goes into the function: the app package and the rules file. Tests, sample letters and the
+  # tools that are only for working on your own computer (the local web page, the scan evaluation) stay out.
+  dev_only_files = ["app/web.py", "app/scan_eval.py"]
   lambda_files = concat(
-    tolist(fileset(local.repo_root, "app/*.py")),
+    [for file in fileset(local.repo_root, "app/*.py") : file if !contains(local.dev_only_files, file)],
     ["config/escalation_rules.json"],
   )
 }
 
 data "archive_file" "analyse" {
   type        = "zip"
-  output_path = "${path.module}/build/claim_helper_lambda.zip"
+  output_path = "${path.module}/build/${local.prefix}-analyse.zip"
 
   dynamic "source" {
     for_each = local.lambda_files
@@ -53,7 +55,7 @@ data "aws_iam_policy_document" "lambda_trust" {
 }
 
 resource "aws_iam_role" "analyse" {
-  name               = "${local.function_name}-role"
+  name               = "${local.prefix}-analyse-role"
   assume_role_policy = data.aws_iam_policy_document.lambda_trust.json
 }
 
@@ -89,7 +91,7 @@ data "aws_iam_policy_document" "analyse" {
 }
 
 resource "aws_iam_role_policy" "analyse" {
-  name   = "${local.function_name}-policy"
+  name   = "${local.prefix}-analyse-policy"
   role   = aws_iam_role.analyse.id
   policy = data.aws_iam_policy_document.analyse.json
 }

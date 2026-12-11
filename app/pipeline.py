@@ -79,8 +79,12 @@ def analyse_letter(
     today: date | None = None,
     rules_extractor: Callable[[str], dict] = extract_fields,
     escalation_rules: dict | None = None,
+    scan_quality: str | None = None,
 ) -> dict:
     """Analyse one letter.
+
+    scan_quality: "good", "fair" or "poor" when the text came from a photo or scan (see app/ocr.py).
+        Anything but "good" means the text may contain reading mistakes, so a plan is never called "ready".
 
     confirmed: values the person has checked and confirmed, for example {"letter_date": "2026-08-25"}.
     complaint_date, insurer_reply, insurer_reply_date: what has happened since the letter (see app/deadlines.py).
@@ -104,6 +108,7 @@ def analyse_letter(
         "plan_status": "blocked",
         "blocked_reason": None,
         "notes": [],
+        "scan_quality": scan_quality,
     }
 
     # The plan needs the letter date, and needs to know whether there is a decision.
@@ -142,8 +147,17 @@ def analyse_letter(
     if uncertain:
         result["plan_status"] = "provisional"
         result["notes"].append("The plan is provisional until you check: " + ", ".join(uncertain) + ".")
+    elif scan_quality in ("fair", "poor"):
+        # The text came from a picture that was not read cleanly: the person must look at the key facts.
+        result["plan_status"] = "provisional"
+        result["notes"].append(
+            "The plan is provisional because the picture was not read clearly. Check the decision and the date "
+            "of the letter against the original, then confirm them."
+        )
     else:
         result["plan_status"] = "ready"
+    if scan_quality == "poor":
+        result["notes"].append("The picture is hard to read, so check every field. A clearer photo would help.")
     return result
 
 

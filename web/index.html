@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Claim letter helper (test version)</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Claim letter helper</h1>
+  <p class="test-banner"><strong>TEST VERSION.</strong> Use the fictional sample letters only. Do not paste or upload a real letter yet.</p>
+</header>
+<main>
+  <section id="input-section">
+    <h2>1. Your letter</h2>
+    <label for="text">Paste the text of the letter</label>
+    <textarea id="text" rows="10"></textarea>
+    <label for="file">Or upload a photo or scan (JPEG or PNG, under 4 MB)</label>
+    <input type="file" id="file" accept="image/jpeg,image/png">
+    <p class="hint">If you choose a picture, the pasted text is ignored.</p>
+
+    <h3>What has happened since the letter? (optional)</h3>
+    <label for="complaint_date">Date you complained to the insurer in writing</label>
+    <input type="date" id="complaint_date">
+    <label for="insurer_reply">The insurer's reply</label>
+    <select id="insurer_reply">
+      <option value="">No reply yet</option>
+      <option value="rejected">They rejected my complaint</option>
+      <option value="not_satisfied">They replied, and I am not satisfied</option>
+    </select>
+    <label for="insurer_reply_date">Date you received the reply</label>
+    <input type="date" id="insurer_reply_date">
+
+    <button id="analyse" type="button">Analyse the letter</button>
+    <span id="status" role="status"></span>
+  </section>
+
+  <section id="result" hidden aria-live="polite"></section>
+  <section id="draft-section" hidden></section>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

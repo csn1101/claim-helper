@@ -86,12 +86,15 @@ def _check_event(event) -> dict:
     }
 
 
-def handle_event(event, ai_extractor, today: date | None = None) -> dict:
-    """The whole job, with the AI passed in so that it can be tested without AWS."""
+def handle_event(event, ai_extractor, today: date | None = None, scan_quality: str | None = None) -> dict:
+    """The whole job, with the AI passed in so that it can be tested without AWS.
+
+    scan_quality is set by the program that read the picture, never by the caller's request.
+    """
     try:
         args = _check_event(event)
         text = args.pop("text")
-        result = analyse_letter(text, ai_extractor, today=today or _today_in_india(), **args)
+        result = analyse_letter(text, ai_extractor, today=today or _today_in_india(), scan_quality=scan_quality, **args)
     except ValueError as problem:  # the caller's mistake: say what is wrong
         log.info("Rejected request: %s", problem)
         return {"ok": False, "error": str(problem)}

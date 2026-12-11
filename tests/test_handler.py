@@ -104,3 +104,11 @@ def test_a_daily_limit_gets_its_own_clear_message():
     response = handle_event({"text": text}, over_the_limit, today=TODAY)
     assert response["ok"] is False
     assert "daily limit" in response["error"]
+
+
+def test_the_scan_quality_is_passed_on_by_the_program_and_cannot_be_set_by_the_request():
+    text, entry = letter()
+    response = handle_event({"text": text}, fake_ai(entry), today=TODAY, scan_quality="poor")
+    assert response["result"]["plan_status"] == "provisional"
+    forged = handle_event({"text": text, "scan_quality": "good"}, fake_ai(entry), today=TODAY)
+    assert forged["ok"] is False and "Unknown fields" in forged["error"]

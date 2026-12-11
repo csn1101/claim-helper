@@ -1,11 +1,12 @@
 # infra/envs/dev/main.tf
-# First resources for claim-dev: a private bucket for uploaded letters.
+# A private bucket for uploaded letters.
 # Everything uploaded is deleted automatically after 30 days (privacy by default).
 
 data "aws_caller_identity" "current" {}
 
 locals {
-  uploads_bucket_name = "claim-dev-uploads-${data.aws_caller_identity.current.account_id}"
+  # <environment>-<app>-<purpose>-<type>-<account id> (the account id keeps a bucket name unique worldwide)
+  uploads_bucket_name = "${local.prefix}-uploads-s3-${data.aws_caller_identity.current.account_id}"
 }
 
 resource "aws_s3_bucket" "uploads" {

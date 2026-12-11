@@ -140,3 +140,21 @@ def test_a_perfect_ai_never_produces_a_blocked_plan_on_the_first_set():
         text = (ROOT / "sample_letters" / entry["file"]).read_text(encoding="utf-8")
         result = analyse_letter(text, fake_ai(entry), today=TODAY)
         assert result["plan_status"] in ("ready", "provisional"), entry["file"]
+
+
+@pytest.mark.parametrize("quality, expected", [("good", "ready"), (None, "ready"), ("fair", "provisional"), ("poor", "provisional")])
+def test_a_plan_from_a_poorly_read_picture_is_never_ready(quality, expected):
+    result, _ = run("sample_letters", "letter_01", scan_quality=quality)
+    assert result["plan_status"] == expected
+    assert result["scan_quality"] == quality
+
+
+def test_a_poor_picture_asks_for_a_check_of_every_field():
+    result, _ = run("sample_letters", "letter_01", scan_quality="poor")
+    assert any("check every field" in note for note in result["notes"])
+    assert any("not read clearly" in note for note in result["notes"])
+
+
+def test_a_blocked_plan_stays_blocked_whatever_the_picture_quality():
+    result, _ = run("sample_letters_hard", "hard_09", scan_quality="good")
+    assert result["plan_status"] == "blocked"
