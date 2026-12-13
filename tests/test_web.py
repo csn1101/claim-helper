@@ -79,13 +79,51 @@ def test_the_page_and_its_files_are_served_with_strict_headers(start):
     assert "default-src 'self'" in headers["Content-Security-Policy"]
     assert headers["X-Content-Type-Options"] == "nosniff"
     assert request(port, "GET", "/app.js")[0] == 200
+    assert request(port, "GET", "/fx.js")[0] == 200
     assert request(port, "GET", "/style.css")[0] == 200
+    assert "blob:" in headers["Content-Security-Policy"]  # for the picture preview
 
 
-def test_the_page_loads_no_outside_scripts_and_has_no_inline_scripts(start):
-    page = request(start(), "GET", "/")[2].decode("utf-8")
+def test_the_page_loads_no_outside_scripts_and_has_no_inline_scripts_or_styles(start):
+    port = start()
+    page = request(port, "GET", "/")[2].decode("utf-8")
     assert "http://" not in page and "https://" not in page
-    assert "<script>" not in page  # only <script src="/app.js">
+    assert "<script>" not in page and "<style" not in page  # only <script src="...">
+    assert ' style="' not in page and "onclick=" not in page  # the strict policy would block them anyway
+
+
+def test_the_scripts_and_styles_use_no_outside_files(start):
+    port = start()
+    for name in ("/app.js", "/fx.js", "/style.css"):
+        text = request(port, "GET", name)[2].decode("utf-8")
+        assert "https://" not in text, name
+        assert "@import" not in text and "url(http" not in text, name
+        # the only web address allowed is the SVG namespace name, which is not a file that gets loaded
+        assert text.replace("http://www.w3.org/2000/svg", "").count("http://") == 0, name
+
+
+def test_the_scripts_never_use_innerhtml(start):
+    port = start()
+    for name in ("/app.js", "/fx.js"):
+        text = request(port, "GET", name)[2].decode("utf-8")
+        assert "innerHTML" not in text and "insertAdjacentHTML" not in text and "eval(" not in text, name
+
+
+# ---------- the sample letters ----------
+
+
+@pytest.mark.parametrize("key", ["rejection", "partial", "conflict", "nodecision"])
+def test_the_sample_buttons_load_the_fictional_letters(start, key):
+    status, headers, raw = request(start(), "GET", f"/api/sample/{key}")
+    answer = json.loads(raw)
+    assert status == 200 and answer["ok"] is True
+    assert "Synthetic sample for software testing" in answer["text"]
+
+
+@pytest.mark.parametrize("key", ["nothing", "..", "..%2Fapp%2Fweb.py", "letter_01_pre_existing.txt"])
+def test_a_sample_name_is_never_a_file_path(start, key):
+    status, headers, raw = request(start(), "GET", f"/api/sample/{key}")
+    assert status == 404 and json.loads(raw)["ok"] is False
 
 
 @pytest.mark.parametrize("path", ["/nothing", "/../app/web.py", "/app/web.py", "/.env", "/index.html?x=1"])

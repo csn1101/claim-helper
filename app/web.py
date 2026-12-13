@@ -36,13 +36,25 @@ PAGES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/fx.js": ("fx.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
 }
 SECURITY_HEADERS = {
-    "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'",
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    ),
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store",
+}
+
+
+# The fictional letters that the sample buttons can load. The page names one of these keys, never a file path.
+SAMPLES = {
+    "rejection": ("sample_letters", "letter_01_pre_existing.txt"),
+    "partial": ("sample_letters", "letter_06_non_payable_items.txt"),
+    "conflict": ("sample_letters_hard", "hard_09_date_of_issue_label.txt"),
+    "nodecision": ("sample_letters_hard", "hard_08_query_letter_no_decision.txt"),
 }
 
 
@@ -111,6 +123,9 @@ def make_server(port, ai_extractor, ocr=extract_text, host="127.0.0.1", web_dir=
         def do_GET(self):
             if not self._local_only():
                 return
+            if self.path.startswith("/api/sample/"):
+                self._json(*self._sample(self.path.rsplit("/", 1)[1]))
+                return
             page = PAGES.get(self.path)
             if page is None:
                 self._json(404, {"ok": False, "error": "Not found."})
@@ -131,6 +146,15 @@ def make_server(port, ai_extractor, ocr=extract_text, host="127.0.0.1", web_dir=
                 self._json(200, self._analyse(body))
             else:
                 self._json(200, self._draft(body))
+
+        def _sample(self, key: str):
+            if key not in SAMPLES:
+                return 404, {"ok": False, "error": "There is no such sample."}
+            folder, name = SAMPLES[key]
+            path = ROOT / folder / name
+            if not path.exists():
+                return 404, {"ok": False, "error": "The sample letters are not in this folder."}
+            return 200, {"ok": True, "text": path.read_text(encoding="utf-8")}
 
         def do_PUT(self):
             self._json(405, {"ok": False, "error": "Method not allowed."})
