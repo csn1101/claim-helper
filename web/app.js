@@ -131,6 +131,9 @@ async function analyse(confirmed) {
     if (confirmed) payload.confirmed = confirmed;
     const answer = await post("/api/analyse", payload);
     if (answer.ok) basePayload = { text: answer.text_read !== undefined ? answer.text_read : payload.text };
+    if (answer.usage) {
+      $("usage").textContent = `AI tokens used since the server started: ${answer.usage.input_tokens} in, ${answer.usage.output_tokens} out (${answer.usage.calls} calls, ${answer.usage.cached} reused).`;
+    }
     render(answer);
   } catch (problem) {
     render({ ok: false, error: "Something went wrong talking to this page's server. Is it still running?" });
@@ -196,7 +199,8 @@ function renderFacts(box, result, reveal) {
     tile.append(el("div", { class: "fact-label", text: LABELS[name] || name }));
     if (info.needs_review) {
       const input = el("input", { type: "text", id: "fix-" + name, "aria-label": LABELS[name] || name });
-      if (info.value !== null && info.value !== undefined) input.value = String(info.value);
+      const suggestion = info.value ?? info.ai ?? info.rules;  // a suggestion only: the person has to confirm it
+      if (suggestion !== null && suggestion !== undefined) input.value = String(suggestion);
       inputs[name] = input;
       tile.append(input);
       tile.append(el("div", { class: "hint", text: `Rules read: ${info.rules ?? "nothing"}. AI read: ${info.ai ?? "nothing"}.` }));

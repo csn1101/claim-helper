@@ -26,6 +26,27 @@ REGION = "ap-south-1"
 DEFAULT_MODEL_ID = "in.anthropic.claude-haiku-4-5-20251001-v1:0"
 
 MAX_LETTER_CHARS = 20_000  # keeps one request small, and the cost predictable
+MAX_OUTPUT_TOKENS = 400  # the answer is a small JSON object (about 150 tokens). A lower allowance can also
+#                          lower what Bedrock counts against a daily limit, because some models count the maximum.
+
+# What this program has used since it started (not what the whole account has used).
+USAGE = {"calls": 0, "cached": 0, "input_tokens": 0, "output_tokens": 0}
+
+
+def reset_usage() -> None:
+    for key in USAGE:
+        USAGE[key] = 0
+
+
+def usage_summary() -> dict:
+    return dict(USAGE)
+
+
+def format_usage() -> str:
+    return (
+        f"AI usage in this run: {USAGE['calls']} call(s) and {USAGE['cached']} reused from the cache; "
+        f"{USAGE['input_tokens']:,} input and {USAGE['output_tokens']:,} output tokens."
+    )
 
 # New AWS accounts often start with low Bedrock request limits, so we pace the calls
 # and wait longer than boto3's quick built-in retries when Bedrock says "slow down".
@@ -90,7 +111,7 @@ def build_request(letter_text: str, model_id: str) -> dict:
                 "content": [{"text": f"<letter>\n{letter_text[:MAX_LETTER_CHARS]}\n</letter>"}],
             }
         ],
-        "inferenceConfig": {"maxTokens": 600, "temperature": 0},
+        "inferenceConfig": {"maxTokens": MAX_OUTPUT_TOKENS, "temperature": 0},
     }
 
 
@@ -219,6 +240,7 @@ def make_ai_extractor(
         cache_file = _cache_file(cache_dir, model_id, letter_text) if cache_dir else None
         if cache_file is not None and cache_file.exists():
             raw = json.loads(cache_file.read_text(encoding="utf-8"))["reply"]
+            USAGE["cached"] += 1
             return validate_fields(parse_model_output(raw), letter_text)
 
         if client is None:
@@ -236,6 +258,10 @@ def make_ai_extractor(
             last_call = clock()
         blocks = response["output"]["message"]["content"]
         raw = "".join(block.get("text", "") for block in blocks)
+        used = response.get("usage") or {}
+        USAGE["calls"] += 1
+        USAGE["input_tokens"] += int(used.get("inputTokens", 0) or 0)
+        USAGE["output_tokens"] += int(used.get("outputTokens", 0) or 0)
         if cache_file is not None:
             cache_file.parent.mkdir(parents=True, exist_ok=True)
             cache_file.write_text(json.dumps({"reply": raw}), encoding="utf-8")

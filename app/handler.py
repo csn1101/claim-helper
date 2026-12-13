@@ -86,15 +86,33 @@ def _check_event(event) -> dict:
     }
 
 
-def handle_event(event, ai_extractor, today: date | None = None, scan_quality: str | None = None) -> dict:
+def handle_event(
+    event, ai_extractor, today: date | None = None, scan_quality: str | None = None, fallback_without_ai: bool = False
+) -> dict:
     """The whole job, with the AI passed in so that it can be tested without AWS.
 
     scan_quality is set by the program that read the picture, never by the caller's request.
+    fallback_without_ai: if the AI's daily limit is reached, answer with the simple (rule-based) reader only.
+        Every fact it finds then has to be confirmed by the person, and the plan stays blocked until they do.
     """
     try:
         args = _check_event(event)
         text = args.pop("text")
-        result = analyse_letter(text, ai_extractor, today=today or _today_in_india(), scan_quality=scan_quality, **args)
+        when = today or _today_in_india()
+        try:
+            result = analyse_letter(text, ai_extractor, today=when, scan_quality=scan_quality, **args)
+            result["ai_available"] = True
+        except DailyQuotaError:
+            if not fallback_without_ai:
+                raise
+            log.warning("The AI's daily limit was reached: used the simple reader only")
+            result = analyse_letter(text, lambda _text: {}, today=when, scan_quality=scan_quality, **args)
+            result["ai_available"] = False
+            result["notes"].insert(
+                0,
+                "The AI reader has reached its daily limit, so only the simple reader was used. "
+                "Check every fact against your letter and confirm each one.",
+            )
     except ValueError as problem:  # the caller's mistake: say what is wrong
         log.info("Rejected request: %s", problem)
         return {"ok": False, "error": str(problem)}

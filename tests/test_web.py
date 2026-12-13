@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from app.bedrock_extract import DailyQuotaError
 from app.evaluate import FIELDS
 from app.web import MAX_BODY, make_server
 
@@ -283,3 +284,19 @@ def test_overlong_inputs_are_cut_down(start):
     assert answer["ok"] is True
     longest_run = max(len(run) for run in re.findall(r"x+", answer["draft"]["text"]))
     assert longest_run == 5000  # the reasons were cut to 5000 characters
+
+
+def test_when_the_ai_limit_is_reached_the_page_still_works_with_the_simple_reader(start):
+    def over_the_limit(_text):
+        raise DailyQuotaError("limit")
+
+    _, answer = post_json(start(ai=over_the_limit), "/api/analyse", {"text": TEXT})
+    assert answer["ok"] is True
+    assert answer["result"]["ai_available"] is False
+    assert answer["result"]["plan_status"] == "blocked"
+    assert "daily limit" in answer["result"]["notes"][0]
+
+
+def test_the_token_usage_is_reported_to_the_page(start):
+    _, answer = post_json(start(), "/api/analyse", {"text": TEXT})
+    assert set(answer["usage"]) == {"calls", "cached", "input_tokens", "output_tokens"}

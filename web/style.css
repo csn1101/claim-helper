@@ -171,6 +171,7 @@ button.secondary:hover, .confirm:hover { background: rgba(34, 211, 238, .12); bo
 .paper { position: relative; animation: scanIn 1.1s cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes scanIn { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
 .placeholder-list { margin: 6px 0 0 18px; color: var(--warn); }
+.usage { display: block; margin-top: 6px; font-family: var(--mono); font-size: .75rem; opacity: .8; }
 .foot { padding-top: 6px; padding-bottom: 34px; color: var(--muted); font-size: .85rem; text-align: center; }
 
 /* ---------- people who prefer less motion ---------- */

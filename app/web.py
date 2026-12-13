@@ -22,6 +22,7 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from app.bedrock_extract import usage_summary
 from app.draft import draft_grievance_letter
 from app.handler import handle_event
 from app.ocr import extract_text
@@ -182,7 +183,10 @@ def make_server(port, ai_extractor, ocr=extract_text, host="127.0.0.1", web_dir=
                     return {"ok": False, "error": "No text was found in the picture. Is it in focus, and is it the letter?"}
                 event["text"] = scan["text"]
 
-            response = handle_event(event, ai_extractor, scan_quality=scan["quality"] if scan else None)
+            response = handle_event(
+                event, ai_extractor, scan_quality=scan["quality"] if scan else None, fallback_without_ai=True
+            )
+            response["usage"] = usage_summary()  # tokens used since this server started
             if scan and response["ok"]:
                 response["scan"] = {
                     "quality": scan["quality"],

@@ -10,6 +10,10 @@ import pytest
 from app.bedrock_extract import (
     DEFAULT_MODEL_ID,
     DailyQuotaError,
+    MAX_OUTPUT_TOKENS,
+    format_usage,
+    reset_usage,
+    usage_summary,
     SYSTEM_PROMPT,
     build_request,
     make_ai_extractor,
@@ -240,3 +244,25 @@ def test_a_per_minute_limit_is_still_retried():
     client = FlakyClient(perfect_reply(LETTER_1), [ThrottlingError(message="Too many tokens per minute")])
     make_ai_extractor(client, min_interval=0, sleep=sleeps.append)(LETTER_1_TEXT)
     assert sleeps == [5.0]
+
+
+def test_tokens_are_counted_from_the_replies():
+    reset_usage()
+
+    class MeteredClient(FakeClient):
+        def converse(self, **kwargs):
+            response = super().converse(**kwargs)
+            response["usage"] = {"inputTokens": 1200, "outputTokens": 140}
+            return response
+
+    extractor = make_ai_extractor(MeteredClient(perfect_reply(LETTER_1)), **FAST)
+    extractor(LETTER_1_TEXT), extractor(LETTER_1_TEXT)
+    assert usage_summary() == {"calls": 2, "cached": 0, "input_tokens": 2400, "output_tokens": 280}
+    assert "2 call(s)" in format_usage() and "2,400 input" in format_usage()
+    reset_usage()
+    assert usage_summary()["calls"] == 0
+
+
+def test_the_output_allowance_is_small_because_the_answer_is_small():
+    assert MAX_OUTPUT_TOKENS <= 400
+    assert build_request("letter", "m")["inferenceConfig"]["maxTokens"] == MAX_OUTPUT_TOKENS

@@ -112,3 +112,45 @@ def test_the_scan_quality_is_passed_on_by_the_program_and_cannot_be_set_by_the_r
     assert response["result"]["plan_status"] == "provisional"
     forged = handle_event({"text": text, "scan_quality": "good"}, fake_ai(entry), today=TODAY)
     assert forged["ok"] is False and "Unknown fields" in forged["error"]
+
+
+def test_when_the_ai_limit_is_reached_the_simple_reader_takes_over_and_the_person_must_confirm():
+    text, entry = letter()
+
+    def over_the_limit(_text):
+        raise DailyQuotaError("limit")
+
+    response = handle_event({"text": text}, over_the_limit, today=TODAY, fallback_without_ai=True)
+    assert response["ok"] is True
+    result = response["result"]
+    assert result["ai_available"] is False
+    assert result["plan_status"] == "blocked"  # nothing is confirmed by two readers, so the person must confirm
+    assert "daily limit" in result["notes"][0]
+    assert result["fields"]["claim_number"]["rules"] == entry["claim_number"]  # the simple reader's finding is kept
+    assert result["fields"]["claim_number"]["needs_review"] is True
+
+    confirmed = {"letter_date": entry["letter_date"], "decision": entry["decision"]}
+    again = handle_event({"text": text, "confirmed": confirmed}, over_the_limit, today=TODAY, fallback_without_ai=True)
+    assert again["result"]["plan_status"] == "ready"  # the two facts the plan needs were confirmed by the person
+    assert again["result"]["plan"] is not None
+    assert again["result"]["fields"]["claim_number"]["needs_review"] is True  # the other facts are still unchecked
+
+    # a draft made now does not use the unchecked facts: they become placeholders
+    from app.draft import draft_grievance_letter
+
+    draft = draft_grievance_letter(again["result"], today=TODAY)
+    assert "[claim number]" in draft["text"] and entry["claim_number"] not in draft["text"]
+
+
+def test_a_normal_answer_says_the_ai_was_available():
+    text, entry = letter()
+    assert handle_event({"text": text}, fake_ai(entry), today=TODAY)["result"]["ai_available"] is True
+
+
+def test_without_the_fallback_a_daily_limit_is_still_a_clear_error():
+    text, _ = letter()
+
+    def over_the_limit(_text):
+        raise DailyQuotaError("limit")
+
+    assert "daily limit" in handle_event({"text": text}, over_the_limit, today=TODAY)["error"]

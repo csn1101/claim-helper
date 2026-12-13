@@ -89,6 +89,10 @@ def main(args: list[str] | None = None) -> None:
         print("Scoring the rule-based extractor...")
         report = score(letters_dir=letters_dir)
     print_report(report)
+    if "--ai" in args:
+        from app.bedrock_extract import format_usage
+
+        print("\n" + format_usage())
 
 
 if __name__ == "__main__":

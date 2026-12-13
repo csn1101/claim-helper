@@ -110,6 +110,10 @@ def main(args: list[str] | None = None) -> None:
         ai = make_ai_extractor(cache_dir=".ai_cache" if "--cache" in args else None)
     rows = evaluate_scans(SCANS_DIR, extract_text, ai)
     print_report(rows)
+    if ai is not None:
+        from app.bedrock_extract import format_usage
+
+        print("\n" + format_usage())
     if "--letters-text" in args:
         for r in rows:
             print(f"\n===== {r['scan']} =====\n{r['text']}")

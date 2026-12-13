@@ -92,6 +92,9 @@ def main(args: list[str] | None = None) -> None:
     print(f"Letters: {letters_dir}")
     print(f"Cross-check with the Bedrock AI extractor ({model_id}). One Bedrock call per letter...")
     print_report(crosscheck_report(make_ai_extractor(model_id=model_id, cache_dir=".ai_cache" if "--cache" in args else None), letters_dir, verbose=True))
+    from app.bedrock_extract import format_usage
+
+    print("\n" + format_usage())
 
 
 if __name__ == "__main__":
